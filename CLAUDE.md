@@ -19,7 +19,7 @@ searched by vector similarity to answer questions with a local chat model.
 | Service | Where | Notes |
 |---|---|---|
 | Postgres 17 + pgvector | `localhost:5434`, db `rag`, user `rag` / pw `rag` | `docker compose up -d` (service `db`, container `rag-api-db-1`) |
-| Ollama | `http://localhost:11434` | models: `nomic-embed-text` (768-dim embeddings), `llama3.2` (chat) |
+| Ollama | `http://localhost:11434` | models: `nomic-embed-text` (768-dim embeddings), `qwen2.5:7b` (chat, `CHAT_MODEL`; `llama3.2` also installed) |
 
 Other Postgres servers also run on this machine: local PG18 on **5432** and the `my-postgres` container on
 **5433**. They are NOT this project's database. If something "shows nothing" or authentication fails, check the port first.
@@ -49,7 +49,7 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 3 | `src/ingest/embed.js` | `embed(string \| string[])` → `number[][]` (checks 768 dims) | ✅ done |
 | 4 | `src/ingest/store.js` | `insertDocument({ source, title, text })` → `{ documentId, chunkCount }` | ✅ done |
 | 5 | `src/db/search.js` | `searchChunks(question, { k=5 })` → `[{ documentId, source, title, chunkIndex, content, score }]` | ✅ done |
-| 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`, cites [n]) | ✅ done |
+| 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`; answer is plain text, no [n] markers) | ✅ done |
 | — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 3000) | ✅ done |
 | — | `src/routes/ingest.js` | `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
 | — | `src/openapi.js` | Swagger UI at `http://localhost:3000/docs` (`/` redirects there) | ✅ done |
@@ -68,5 +68,5 @@ When adding or changing an endpoint, update `src/openapi.js` too. The user tests
 - Re-ingesting a `source` upserts the document and replaces its chunks.
 - Test documents `test://hello`, `test://cats` and `notes://coffee` are in the DB from testing.
 - `data/shop/*.md` is a fictional demo shop ("Corner Bean Café", Dhaka, prices in BDT) used to try Q&A.
-- Known limit: `llama3.2` (3B) retrieves the right chunks but is weak at combining facts
-  (e.g. iced latte 310 + oat milk 60). A larger `CHAT_MODEL` would fix this.
+- Chat model is `qwen2.5:7b` (switched from `llama3.2` 3B, which failed at combining facts/arithmetic).
+  Hardware: Core Ultra 7 155H, 32 GB RAM, RTX 2050 (4 GB). Model runs ~80% on GPU; first request after idle ~50s (load), then ~6–20s.

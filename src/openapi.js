@@ -3,7 +3,6 @@
 const Source = {
   type: "object",
   properties: {
-    ref: { type: "integer", example: 1, description: "Matches the [n] citation in the answer" },
     source: { type: "string", example: "test://cats" },
     title: { type: "string", nullable: true, example: "Cats" },
     chunkIndex: { type: "integer", example: 0 },
@@ -78,7 +77,7 @@ export const openapi = {
       post: {
         tags: ["RAG"],
         summary: "Ask a question about the stored documents",
-        description: "Finds the `k` most relevant chunks and has the chat model answer from them, citing [n].",
+        description: "Finds the `k` most relevant chunks and has the chat model answer from them. `sources` shows which chunks were used.",
         requestBody: {
           required: true,
           content: {
@@ -102,7 +101,7 @@ export const openapi = {
                 schema: {
                   type: "object",
                   properties: {
-                    answer: { type: "string", example: "A standard espresso shot takes 25 to 30 seconds [1]." },
+                    answer: { type: "string", example: "A standard espresso shot takes 25 to 30 seconds." },
                     sources: { type: "array", items: Source },
                   },
                 },

@@ -21,10 +21,8 @@ askRouter.post("/ask", async (req, res) => {
     return res.json({ answer: "I don't have any documents to answer from yet.", sources: [] });
   }
 
-  // 2. Augment: number each chunk so the model can cite it as [1], [2], ...
-  const context = chunks
-    .map((c, i) => `[${i + 1}] (source: ${c.source})\n${c.content}`)
-    .join("\n\n");
+  // 2. Augment: put the retrieved chunks into the prompt as context
+  const context = chunks.map((c) => c.content).join("\n\n---\n\n");
 
   // 3. Generate: ask the chat model to answer using only that context
   const answer = await chat([
@@ -32,10 +30,11 @@ askRouter.post("/ask", async (req, res) => {
       role: "system",
       content:
         "You are a helpful assistant answering customer questions. " +
-        "Answer using ONLY facts from the numbered context below. " +
+        "Answer using ONLY facts from the context below. " +
         "You may combine facts from several passages and do simple arithmetic " +
         "(for example, a base price plus an extra). " +
-        "Cite the sources you used like [1] or [2]. " +
+        "Reply directly and naturally, as if talking to the customer. " +
+        "Do not mention the context, sources, documents or citations. " +
         "If the context does not contain the answer, say you don't know.\n\n" +
         `Context:\n${context}`,
     },
@@ -43,9 +42,9 @@ askRouter.post("/ask", async (req, res) => {
   ]);
 
   res.json({
-    answer,
-    sources: chunks.map((c, i) => ({
-      ref: i + 1,
+    answer: stripCitations(answer),
+    // For debugging: which chunks the answer was based on (not shown to customers)
+    sources: chunks.map((c) => ({
       source: c.source,
       title: c.title,
       chunkIndex: c.chunkIndex,
@@ -53,6 +52,15 @@ askRouter.post("/ask", async (req, res) => {
     })),
   });
 });
+
+// Safety net in case the model still adds markers like "[1]", "[1, 2]" or "According to [2],"
+function stripCitations(text) {
+  return text
+    .replace(/\b(according to|as (stated|mentioned) in|based on)\s+(\[\d+(,\s*\d+)*\](\s*(and|,)\s*)?)+,?\s*/gi, "")
+    .replace(/\s*\[\d+(,\s*\d+)*\]/g, "")
+    .replace(/^\s*(\w)/, (m) => m.toUpperCase())
+    .trim();
+}
 
 async function chat(messages) {
   const res = await fetch(`${OLLAMA_URL}/api/chat`, {
