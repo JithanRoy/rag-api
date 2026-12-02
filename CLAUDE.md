@@ -1,0 +1,64 @@
+# rag-api
+
+A learning project: a small RAG (retrieval-augmented generation) API built step by step in Node.js.
+Documents are chunked, embedded with a local Ollama model, stored in Postgres + pgvector, and
+searched by vector similarity to answer questions with a local chat model.
+
+## How to work with the user
+- The user is learning. Build one step at a time, in the order below.
+- Write the code into the step's file yourself (don't just paste it in chat), test it, then explain
+  briefly what the file does and why it's built that way. Keep explanations plain and short.
+- After each step, say what the next step is.
+
+## Stack
+- Node 22, ES modules (`"type": "module"`), plain JavaScript, no TypeScript, no test framework yet.
+- `express` 5 for HTTP, `pg` for Postgres. Use the built-in `fetch` for Ollama; don't add an SDK.
+- The user runs scripts with `bun run <script>`; `npm run <script>` works too. Both use `node --env-file=.env`.
+
+## Services
+| Service | Where | Notes |
+|---|---|---|
+| Postgres 17 + pgvector | `localhost:5434`, db `rag`, user `rag` / pw `rag` | `docker compose up -d` (service `db`, container `rag-api-db-1`) |
+| Ollama | `http://localhost:11434` | models: `nomic-embed-text` (768-dim embeddings), `llama3.2` (chat) |
+
+Other Postgres servers also run on this machine: local PG18 on **5432** and the `my-postgres` container on
+**5433**. They are NOT this project's database. If something "shows nothing" or authentication fails, check the port first.
+The user browses the DB in DBeaver (connection: localhost:5434 / rag / rag).
+
+`.env` keys: `DATABASE_URL`, `OLLAMA_URL`, `EMBED_MODEL`, `CHAT_MODEL`, `PORT`. The names are case-sensitive.
+
+## Commands
+```bash
+docker compose up -d          # start the database
+bun run migrate               # apply migrations/001_init.sql
+bun run dev                   # start the API with --watch (src/server.js)
+docker compose exec db psql -U rag -d rag   # SQL shell
+```
+
+## Schema (migrations/001_init.sql)
+- `documents(id, source UNIQUE, title, created_at)`: `source` is a file path or URL
+- `chunks(id, document_id → documents ON DELETE CASCADE, chunk_index, content, embedding VECTOR(768), created_at)`,
+  `UNIQUE(document_id, chunk_index)`, HNSW index with `vector_cosine_ops`
+
+## Build steps and status
+| Step | File | Function | Status |
+|---|---|---|---|
+| 1 | `src/db/migrate.js`, `migrations/001_init.sql` | `runMigration(pool, filePath)` | ✅ done |
+| 2 | `src/ingest/chunk.js` | `chunkText(text, { size=1000, overlap=200 })` → `string[]` | ✅ done |
+| 3 | `src/ingest/embed.js` | `embed(string \| string[])` → `number[][]` (checks 768 dims) | ✅ done |
+| 4 | `src/ingest/store.js` | `insertDocument({ source, title, text })` → `{ documentId, chunkCount }` | ✅ done |
+| 5 | `src/db/search.js` | `searchChunks(question, k)` | ⬜ next |
+| 6 | `src/routes/ask.js` | `POST /ask` | ⬜ |
+| — | `src/server.js` | Express entry point | ⬜ empty |
+
+## Conventions and gotchas
+- **nomic-embed-text prefixes:** use `search_document: ` on chunks when storing and `search_query: `
+  on questions when searching. Retrieval is noticeably worse without them.
+- **Vectors to pg:** pass `JSON.stringify(vector)` (`'[0.1,...]'`); for many rows use
+  `unnest($n::vector[])` with an array of those strings.
+- **Cosine distance:** `embedding <=> $1::vector`, which matches the HNSW `vector_cosine_ops` index. Similarity = `1 - distance`.
+- `BIGINT` ids come back from `pg` as strings; that's fine.
+- Call Ollama (slow) **before** opening a DB transaction; don't hold a connection open while it runs.
+- Shared pool lives in `src/db/pool.js`. Scripts that run standalone must `await pool.end()` so the process can exit.
+- Re-ingesting a `source` upserts the document and replaces its chunks.
+- A test document `test://hello` (1 doc, 6 chunks) is in the DB from Step 4 testing.

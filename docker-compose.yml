@@ -1,0 +1,13 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag
+      POSTGRES_DB: rag
+    ports:
+      - "5434:5432"   # 5432 = local PG18, 5433 = my-postgres container
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
