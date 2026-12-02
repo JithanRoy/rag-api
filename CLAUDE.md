@@ -47,8 +47,8 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 2 | `src/ingest/chunk.js` | `chunkText(text, { size=1000, overlap=200 })` → `string[]` | ✅ done |
 | 3 | `src/ingest/embed.js` | `embed(string \| string[])` → `number[][]` (checks 768 dims) | ✅ done |
 | 4 | `src/ingest/store.js` | `insertDocument({ source, title, text })` → `{ documentId, chunkCount }` | ✅ done |
-| 5 | `src/db/search.js` | `searchChunks(question, k)` | ⬜ next |
-| 6 | `src/routes/ask.js` | `POST /ask` | ⬜ |
+| 5 | `src/db/search.js` | `searchChunks(question, { k=5 })` → `[{ documentId, source, title, chunkIndex, content, score }]` | ✅ done |
+| 6 | `src/routes/ask.js` | `POST /ask` | ⬜ next |
 | — | `src/server.js` | Express entry point | ⬜ empty |
 
 ## Conventions and gotchas
@@ -61,4 +61,4 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 - Call Ollama (slow) **before** opening a DB transaction; don't hold a connection open while it runs.
 - Shared pool lives in `src/db/pool.js`. Scripts that run standalone must `await pool.end()` so the process can exit.
 - Re-ingesting a `source` upserts the document and replaces its chunks.
-- A test document `test://hello` (1 doc, 6 chunks) is in the DB from Step 4 testing.
+- Test documents `test://hello` (6 chunks) and `test://cats` (1 chunk) are in the DB from Step 4/5 testing.
