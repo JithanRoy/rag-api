@@ -32,6 +32,7 @@ The user browses the DB in DBeaver (connection: localhost:5434 / rag / rag).
 docker compose up -d          # start the database
 bun run migrate               # apply migrations/001_init.sql
 bun run dev                   # start the API with --watch (src/server.js)
+bun run ingest data/shop      # load every .md/.txt in a folder (scripts/ingest.js); source = relative path
 docker compose exec db psql -U rag -d rag   # SQL shell
 ```
 
@@ -48,8 +49,12 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 3 | `src/ingest/embed.js` | `embed(string \| string[])` → `number[][]` (checks 768 dims) | ✅ done |
 | 4 | `src/ingest/store.js` | `insertDocument({ source, title, text })` → `{ documentId, chunkCount }` | ✅ done |
 | 5 | `src/db/search.js` | `searchChunks(question, { k=5 })` → `[{ documentId, source, title, chunkIndex, content, score }]` | ✅ done |
-| 6 | `src/routes/ask.js` | `POST /ask` | ⬜ next |
-| — | `src/server.js` | Express entry point | ⬜ empty |
+| 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`, cites [n]) | ✅ done |
+| — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 3000) | ✅ done |
+| — | `src/routes/ingest.js` | `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
+| — | `src/openapi.js` | Swagger UI at `http://localhost:3000/docs` (`/` redirects there) | ✅ done |
+
+When adding or changing an endpoint, update `src/openapi.js` too. The user tests through Swagger UI.
 
 ## Conventions and gotchas
 - **nomic-embed-text prefixes:** use `search_document: ` on chunks when storing and `search_query: `
@@ -61,4 +66,7 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 - Call Ollama (slow) **before** opening a DB transaction; don't hold a connection open while it runs.
 - Shared pool lives in `src/db/pool.js`. Scripts that run standalone must `await pool.end()` so the process can exit.
 - Re-ingesting a `source` upserts the document and replaces its chunks.
-- Test documents `test://hello` (6 chunks) and `test://cats` (1 chunk) are in the DB from Step 4/5 testing.
+- Test documents `test://hello`, `test://cats` and `notes://coffee` are in the DB from testing.
+- `data/shop/*.md` is a fictional demo shop ("Corner Bean Café", Dhaka, prices in BDT) used to try Q&A.
+- Known limit: `llama3.2` (3B) retrieves the right chunks but is weak at combining facts
+  (e.g. iced latte 310 + oat milk 60). A larger `CHAT_MODEL` would fix this.
