@@ -1,4 +1,5 @@
 // Express app entry point
+import path from "node:path";
 import express from "express";
 import swaggerUi from "swagger-ui-express";
 import { pool } from "./db/pool.js";
@@ -14,9 +15,11 @@ app.get("/health", async (_req, res) => {
   res.json({ ok: true });
 });
 
+// Chat page: public/index.html is served at http://localhost:<PORT>/
+app.use(express.static(path.join(import.meta.dirname, "../public")));
+
 // Swagger UI: open http://localhost:<PORT>/docs in the browser
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openapi));
-app.get("/", (_req, res) => res.redirect("/docs"));
 
 app.use(ingestRouter);
 app.use(askRouter);
@@ -29,8 +32,8 @@ app.use((err, _req, res, _next) => {
 
 const port = Number(process.env.PORT) || 3000;
 const server = app.listen(port, () => {
-  console.log(`rag-api listening on http://localhost:${port}`);
-  console.log(`Swagger UI:        http://localhost:${port}/docs`);
+  console.log(`Chat:        http://localhost:${port}`);
+  console.log(`Swagger UI:  http://localhost:${port}/docs`);
 });
 
 // Close HTTP server and DB pool cleanly on Ctrl+C / docker stop

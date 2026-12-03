@@ -52,7 +52,8 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`; answer is plain text, no [n] markers) | ✅ done |
 | — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 3000) | ✅ done |
 | — | `src/routes/ingest.js` | `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
-| — | `src/openapi.js` | Swagger UI at `http://localhost:3000/docs` (`/` redirects there) | ✅ done |
+| — | `src/openapi.js` | Swagger UI at `http://localhost:3000/docs` | ✅ done |
+| — | `public/index.html` | Chat page at `http://localhost:3000/` (plain HTML/CSS/JS, calls `POST /ask`, served by `express.static`) | ✅ done |
 
 When adding or changing an endpoint, update `src/openapi.js` too. The user tests through Swagger UI.
 
