@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Shop Admin</title>
+  <link rel="stylesheet" href="/css/theme.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+  <script src="/js/admin.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>🛠️ Shop Admin</h1>
+    <nav class="tabs hidden" id="tabs">
+      <button data-tab="ai" class="active">Update with AI</button>
+      <button data-tab="docs">Documents</button>
+    </nav>
+    <a href="/" target="_blank">Customer chat ↗</a>
+    <button class="link hidden" id="logout">Log out</button>
+  </header>
+
+  <main>
+    <!-- Login -->
+    <section id="loginView" class="card login">
+      <h2>Admin login</h2>
+      <p class="muted">Enter the <code>ADMIN_KEY</code> from the server's <code>.env</code> file.</p>
+      <form id="loginForm">
+        <input type="password" id="keyInput" placeholder="Admin key" autocomplete="current-password" required />
+        <div class="row end" style="margin-top:10px"><button class="btn primary">Log in</button></div>
+        <div class="error" id="loginError"></div>
+      </form>
+    </section>
+
+    <!-- Update with AI -->
+    <section id="aiView" class="hidden">
+      <div id="log"></div>
+      <div class="card">
+        <h2>What changed?</h2>
+        <p class="muted">Describe the change in plain words. The AI suggests exact edits, and nothing is saved until you click <b>Apply</b>.</p>
+        <form id="aiForm">
+          <textarea id="aiInput" rows="2" placeholder="e.g. Iced latte is now 330 taka"></textarea>
+          <div class="row end" style="margin-top:8px"><button class="btn primary" id="aiSend">Suggest changes</button></div>
+        </form>
+        <div class="examples">
+          <button>Cappuccino is now 300 taka</button>
+          <button>We started selling a Hazelnut Latte for 340 BDT</button>
+          <button>We stopped selling the beef burger</button>
+          <button>On Friday we now open at 2 PM</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Documents -->
+    <section id="docsView" class="hidden">
+      <div class="card" id="listCard">
+        <div class="row" style="margin-bottom:8px">
+          <h2 style="margin-right:auto">Documents</h2>
+          <button class="btn" id="newDocBtn">+ New document</button>
+        </div>
+        <ul class="doc-list" id="docList"></ul>
+      </div>
+
+      <div class="card hidden" id="editCard">
+        <div class="row" style="margin-bottom:4px">
+          <button class="link" id="backBtn">← Back</button>
+        </div>
+        <h2 id="editHeading">Edit document</h2>
+        <div class="muted" id="editMeta"></div>
+        <label for="docSource">Source (unique id, e.g. data/shop/opening-offers.md)</label>
+        <input type="text" id="docSource" />
+        <label for="docTitle">Title</label>
+        <input type="text" id="docTitle" />
+        <label for="docText">Text</label>
+        <textarea id="docText"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn danger" id="deleteBtn">Delete</button>
+          <span style="margin-left:auto"></span>
+          <button class="btn primary" id="saveBtn">Save</button>
+        </div>
+        <div id="editMsg"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

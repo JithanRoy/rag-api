@@ -1,9 +1,7 @@
 // Step 6: POST /ask  { question, k? } -> { answer, sources }
 import { Router } from "express";
 import { searchChunks } from "../db/search.js";
-
-const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
-const CHAT_MODEL = process.env.CHAT_MODEL ?? "llama3.2";
+import { chat } from "../llm/chat.js";
 
 export const askRouter = Router();
 
@@ -60,15 +58,4 @@ function stripCitations(text) {
     .replace(/\s*\[\d+(,\s*\d+)*\]/g, "")
     .replace(/^\s*(\w)/, (m) => m.toUpperCase())
     .trim();
-}
-
-async function chat(messages) {
-  const res = await fetch(`${OLLAMA_URL}/api/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: CHAT_MODEL, messages, stream: false, options: { temperature: 0.2 } }),
-  });
-  if (!res.ok) throw new Error(`Ollama chat failed: ${res.status} ${await res.text()}`);
-  const data = await res.json();
-  return data.message.content.trim();
 }

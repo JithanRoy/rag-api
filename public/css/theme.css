@@ -1,0 +1,54 @@
+/* Shared colors and base styles for the chat page and the admin page */
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --text: #1d2330;
+  --muted: #6b7384;
+  --border: #e3e6eb;
+  --accent: #2f6fed;
+  --bot: #eef1f5;
+  --error: #c23b3b;
+  --ok: #1f8a55;
+  --del-bg: #fde8e8;
+  --del-text: #9b1c1c;
+  --add-bg: #e3f6ea;
+  --add-text: #145c37;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151b;
+    --panel: #1a1e26;
+    --text: #e6e9ef;
+    --muted: #8d95a5;
+    --border: #2a303b;
+    --accent: #3b7bff;
+    --bot: #232934;
+    --error: #ff6b6b;
+    --ok: #4cc38a;
+    --del-bg: #3a1f22;
+    --del-text: #ffb4b4;
+    --add-bg: #17332a;
+    --add-text: #9be9bd;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+button, input, textarea { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+
+/* "Thinking" dots used by both pages */
+.typing { display: inline-flex; gap: 4px; }
+.typing span {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+  animation: blink 1.2s infinite ease-in-out;
+}
+.typing span:nth-child(2) { animation-delay: 0.2s; }
+.typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }

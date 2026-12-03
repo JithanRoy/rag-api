@@ -1,10 +1,11 @@
-// POST /ingest  { source, title?, text } -> { documentId, chunkCount }
+// POST /ingest  { source, title?, text } -> { documentId, chunkCount }   (admin only)
 import { Router } from "express";
 import { insertDocument } from "../ingest/store.js";
+import { requireAdmin } from "../middleware/requireAdmin.js";
 
 export const ingestRouter = Router();
 
-ingestRouter.post("/ingest", async (req, res) => {
+ingestRouter.post("/ingest", requireAdmin, async (req, res) => {
   const { source, title, text } = req.body ?? {};
 
   if (typeof source !== "string" || !source.trim()) {

@@ -1,0 +1,96 @@
+/* Owner admin page */
+
+/* Header and tabs */
+header {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+header h1 { font-size: 16px; margin: 0; margin-right: auto; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--muted); }
+.tabs button.active { background: var(--bot); color: var(--text); font-weight: 600; }
+header a, .link { color: var(--muted); font-size: 13px; background: none; border: 0; cursor: pointer; padding: 0; }
+
+/* Layout */
+main { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+.card + .card { margin-top: 14px; }
+h2 { font-size: 15px; margin: 0 0 4px; }
+.muted { color: var(--muted); font-size: 13px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.end { justify-content: flex-end; }
+
+/* Buttons and inputs */
+.btn { border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 8px 16px; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn.danger { color: var(--error); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+input[type="password"], input[type="text"], textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+textarea { resize: vertical; }
+input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+
+/* Login */
+.login { max-width: 380px; margin: 12vh auto 0; }
+.error { color: var(--error); font-size: 13px; margin-top: 8px; }
+.success { color: var(--ok); font-size: 13px; margin-top: 8px; }
+
+/* "Update with AI" conversation */
+#log { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; }
+.you {
+  align-self: flex-end;
+  background: var(--accent);
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 14px 14px 4px 14px;
+  max-width: 80%;
+  white-space: pre-wrap;
+}
+.ai {
+  align-self: flex-start;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 12px 14px;
+  border-radius: 14px 14px 14px 4px;
+  width: 100%;
+}
+.ai .summary { margin-bottom: 8px; }
+.ai .where { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.ai .typing { padding: 6px 0; }
+.diff {
+  font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.diff div { padding: 3px 10px; white-space: pre-wrap; word-break: break-word; }
+.diff .del { background: var(--del-bg); color: var(--del-text); }
+.diff .add { background: var(--add-bg); color: var(--add-text); }
+.problems { font-size: 13px; color: var(--error); margin: 6px 0; }
+.status-applied { color: var(--ok); font-size: 13px; font-weight: 600; }
+.status-discarded { color: var(--muted); font-size: 13px; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.examples button {
+  border: 1px solid var(--border); background: var(--panel);
+  border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer;
+}
+
+/* Documents */
+.doc-list { list-style: none; margin: 0; padding: 0; }
+.doc-list li { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+.doc-list li:last-child { border-bottom: 0; }
+.doc-list .info { flex: 1; min-width: 0; }
+.doc-list .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#docText { min-height: 360px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }

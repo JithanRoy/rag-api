@@ -15,13 +15,15 @@ export async function insertDocument({ source, title = null, text }) {
   try {
     await client.query("BEGIN");
 
-    // Upsert the document: re-ingesting the same source updates it instead of failing
+    // Upsert the document: re-ingesting the same source updates it instead of failing.
+    // The full text is kept in `content` so the admin page can show and edit it.
     const { rows } = await client.query(
-      `INSERT INTO documents (source, title)
-       VALUES ($1, $2)
-       ON CONFLICT (source) DO UPDATE SET title = EXCLUDED.title
+      `INSERT INTO documents (source, title, content)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (source) DO UPDATE
+         SET title = EXCLUDED.title, content = EXCLUDED.content, updated_at = now()
        RETURNING id`,
-      [source, title],
+      [source, title, text],
     );
     const documentId = rows[0].id;
 

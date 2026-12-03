@@ -15,6 +15,29 @@ const Error = {
   properties: { error: { type: "string" } },
 };
 
+const Unauthorized = { description: "Missing or wrong admin key", content: { "application/json": { schema: Error } } };
+
+const Edit = {
+  type: "object",
+  required: ["find", "replace"],
+  properties: {
+    find: { type: "string", description: "Exact existing text (\"\" = append at the end)" },
+    replace: { type: "string", description: "New text (\"\" = remove)" },
+  },
+};
+
+const Proposal = {
+  type: "object",
+  properties: {
+    documentId: { type: "string", nullable: true, description: "null when no change is suggested" },
+    source: { type: "string" },
+    title: { type: "string", nullable: true },
+    summary: { type: "string" },
+    edits: { type: "array", items: Edit },
+    problems: { type: "array", items: { type: "string" }, description: "Edits the model suggested that didn't match the text" },
+  },
+};
+
 export const openapi = {
   openapi: "3.0.3",
   info: {
@@ -22,14 +45,26 @@ export const openapi = {
     version: "1.0.0",
     description:
       "Local RAG API. **Ingest** a document, then **ask** questions about it. " +
-      "Embeddings: `nomic-embed-text`; answers: `llama3.2` (both via Ollama).",
+      "Embeddings: `nomic-embed-text`; answers: `qwen2.5:7b` (both via Ollama).\n\n" +
+      "Endpoints marked 🔒 need the admin key: click **Authorize** and paste `ADMIN_KEY` from `.env`.",
   },
-  tags: [{ name: "RAG" }, { name: "System" }],
+  tags: [
+    { name: "RAG" },
+    { name: "Admin: AI updates", description: "Describe a change in plain words → review the proposal → apply it" },
+    { name: "Admin: documents" },
+    { name: "System" },
+  ],
+  components: {
+    securitySchemes: {
+      adminKey: { type: "apiKey", in: "header", name: "x-admin-key", description: "ADMIN_KEY from .env" },
+    },
+  },
   paths: {
     "/ingest": {
       post: {
-        tags: ["RAG"],
-        summary: "Add or replace a document",
+        tags: ["Admin: documents"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Add or replace a document",
         description:
           "Chunks the text, embeds every chunk and stores it. " +
           "Sending the same `source` again replaces that document's chunks.",
@@ -70,6 +105,186 @@ export const openapi = {
             },
           },
           400: { description: "Missing source or text", content: { "application/json": { schema: Error } } },
+          401: Unauthorized,
+        },
+      },
+    },
+    "/api/admin/propose": {
+      post: {
+        tags: ["Admin: AI updates"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Step 1: describe a change, get proposed edits (saves nothing)",
+        description:
+          "Finds the related document and asks the model for exact `find` → `replace` edits. " +
+          "Questions or unclear instructions return `edits: []`. Send the result to `/api/admin/apply` to save it.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["instruction"],
+                properties: { instruction: { type: "string", example: "Iced latte is now 330 taka" } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Proposal",
+            content: {
+              "application/json": {
+                schema: Proposal,
+                example: {
+                  documentId: "6",
+                  source: "data/shop/menu.md",
+                  title: "Corner Bean Café: Menu and Prices",
+                  summary: "Updated the price of Iced Latte to 330 BDT.",
+                  edits: [{ find: "- Iced Latte: 310 BDT", replace: "- Iced Latte: 330 BDT" }],
+                  problems: [],
+                },
+              },
+            },
+          },
+          400: { description: "Missing instruction", content: { "application/json": { schema: Error } } },
+          401: Unauthorized,
+        },
+      },
+    },
+    "/api/admin/apply": {
+      post: {
+        tags: ["Admin: AI updates"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Step 2: apply approved edits (re-chunks and re-embeds)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["documentId", "edits"],
+                properties: { documentId: { type: "string" }, edits: { type: "array", items: Edit } },
+              },
+              example: { documentId: "6", edits: [{ find: "- Iced Latte: 310 BDT", replace: "- Iced Latte: 330 BDT" }] },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Saved",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { documentId: { type: "string" }, chunkCount: { type: "integer" }, content: { type: "string" } },
+                },
+              },
+            },
+          },
+          400: { description: "Invalid body or no change", content: { "application/json": { schema: Error } } },
+          401: Unauthorized,
+          404: { description: "Document not found", content: { "application/json": { schema: Error } } },
+          409: { description: "A `find` text no longer exists (document changed since the proposal)", content: { "application/json": { schema: Error } } },
+        },
+      },
+    },
+    "/api/admin/documents": {
+      get: {
+        tags: ["Admin: documents"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 List all documents",
+        responses: {
+          200: {
+            description: "Documents",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string" },
+                      source: { type: "string" },
+                      title: { type: "string", nullable: true },
+                      chunkCount: { type: "integer" },
+                      editable: { type: "boolean", description: "false if the full text wasn't stored (re-ingest it)" },
+                      updatedAt: { type: "string", format: "date-time" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          401: Unauthorized,
+        },
+      },
+    },
+    "/api/admin/documents/{id}": {
+      parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" }, example: "6" }],
+      get: {
+        tags: ["Admin: documents"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Get one document with its full text",
+        responses: {
+          200: {
+            description: "Document",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string" },
+                    source: { type: "string" },
+                    title: { type: "string", nullable: true },
+                    content: { type: "string", nullable: true },
+                    updatedAt: { type: "string", format: "date-time" },
+                  },
+                },
+              },
+            },
+          },
+          401: Unauthorized,
+          404: { description: "Not found", content: { "application/json": { schema: Error } } },
+        },
+      },
+      put: {
+        tags: ["Admin: documents"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Replace a document's text (re-chunks and re-embeds)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["text"],
+                properties: { title: { type: "string" }, text: { type: "string" } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Saved",
+            content: {
+              "application/json": {
+                schema: { type: "object", properties: { documentId: { type: "string" }, chunkCount: { type: "integer" } } },
+              },
+            },
+          },
+          400: { description: "Missing text", content: { "application/json": { schema: Error } } },
+          401: Unauthorized,
+          404: { description: "Not found", content: { "application/json": { schema: Error } } },
+        },
+      },
+      delete: {
+        tags: ["Admin: documents"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Delete a document and its chunks",
+        responses: {
+          204: { description: "Deleted" },
+          401: Unauthorized,
+          404: { description: "Not found", content: { "application/json": { schema: Error } } },
         },
       },
     },

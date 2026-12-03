@@ -25,19 +25,20 @@ Other Postgres servers also run on this machine: local PG18 on **5432** and the 
 **5433**. They are NOT this project's database. If something "shows nothing" or authentication fails, check the port first.
 The user browses the DB in DBeaver (connection: localhost:5434 / rag / rag).
 
-`.env` keys: `DATABASE_URL`, `OLLAMA_URL`, `EMBED_MODEL`, `CHAT_MODEL`, `PORT`. The names are case-sensitive.
+`.env` keys: `DATABASE_URL`, `OLLAMA_URL`, `EMBED_MODEL`, `CHAT_MODEL`, `PORT`, `ADMIN_KEY`. The names are case-sensitive.
 
 ## Commands
 ```bash
 docker compose up -d          # start the database
-bun run migrate               # apply migrations/001_init.sql
+bun run migrate               # apply pending migrations/*.sql in order (tracked in schema_migrations)
 bun run dev                   # start the API with --watch (src/server.js)
 bun run ingest data/shop      # load every .md/.txt in a folder (scripts/ingest.js); source = relative path
 docker compose exec db psql -U rag -d rag   # SQL shell
 ```
 
-## Schema (migrations/001_init.sql)
-- `documents(id, source UNIQUE, title, created_at)`: `source` is a file path or URL
+## Schema (migrations/)
+- `documents(id, source UNIQUE, title, content, created_at, updated_at)`: `source` is a file path or URL;
+  `content` = full original text (added in 002, needed for admin editing)
 - `chunks(id, document_id → documents ON DELETE CASCADE, chunk_index, content, embedding VECTOR(768), created_at)`,
   `UNIQUE(document_id, chunk_index)`, HNSW index with `vector_cosine_ops`
 
@@ -51,9 +52,23 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 5 | `src/db/search.js` | `searchChunks(question, { k=5 })` → `[{ documentId, source, title, chunkIndex, content, score }]` | ✅ done |
 | 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`; answer is plain text, no [n] markers) | ✅ done |
 | — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 3000) | ✅ done |
-| — | `src/routes/ingest.js` | `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
-| — | `src/openapi.js` | Swagger UI at `http://localhost:3000/docs` | ✅ done |
-| — | `public/index.html` | Chat page at `http://localhost:3000/` (plain HTML/CSS/JS, calls `POST /ask`, served by `express.static`) | ✅ done |
+| — | `src/routes/ingest.js` | 🔒 `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
+| — | `src/openapi.js` | Swagger UI at `http://localhost:3000/docs` (Authorize button for admin key) | ✅ done |
+| — | `public/index.html` + `css/chat.css` + `js/chat.js` | Customer chat page at `http://localhost:3000/` (calls `POST /ask`, served by `express.static`) | ✅ done |
+| — | `src/middleware/requireAdmin.js` | Checks `x-admin-key` header against `ADMIN_KEY` (timing-safe) | ✅ done |
+| — | `src/db/documents.js` | list / get / update (re-ingest) / delete documents | ✅ done |
+| — | `src/llm/chat.js` | Shared Ollama `/api/chat` helper (optional JSON-schema `format`) | ✅ done |
+| — | `src/admin/updates.js` | AI updates: `proposeUpdate(instruction)` → find/replace edits (saves nothing); `applyUpdate({ documentId, edits })` | ✅ done |
+| — | `src/routes/admin.js` | 🔒 `/api/admin/{check, propose, apply, documents[/:id]}` | ✅ done |
+| — | `public/admin/index.html` + `css/admin.css` + `js/admin.js` | Owner admin page at `/admin/`: "Update with AI" (propose → review diff → Apply) + document editor | ✅ done |
+
+Frontend (`public/`): plain HTML + CSS + browser JS, no framework or build step. Keep markup, styles and scripts in
+separate files: `css/theme.css` holds the shared color tokens (light/dark) and base styles, and each page has its own
+`css/<page>.css` and `js/<page>.js` (loaded with `defer`). Use absolute paths (`/css/...`, `/js/...`).
+Insert model or user text with `textContent`, never `innerHTML`.
+
+Roles: customers only ask (`/`, `POST /ask` is public). Only the owner changes data, via the admin key (🔒).
+Never let customer input write to the knowledge base (data poisoning).
 
 When adding or changing an endpoint, update `src/openapi.js` too. The user tests through Swagger UI.
 
@@ -67,7 +82,10 @@ When adding or changing an endpoint, update `src/openapi.js` too. The user tests
 - Call Ollama (slow) **before** opening a DB transaction; don't hold a connection open while it runs.
 - Shared pool lives in `src/db/pool.js`. Scripts that run standalone must `await pool.end()` so the process can exit.
 - Re-ingesting a `source` upserts the document and replaces its chunks.
-- Test documents `test://hello`, `test://cats` and `notes://coffee` are in the DB from testing.
 - `data/shop/*.md` is a fictional demo shop ("Corner Bean Café", Dhaka, prices in BDT) used to try Q&A.
+- After admin edits, the DB is the source of truth. The files in `data/shop/` are NOT updated, so
+  re-running `bun run ingest data/shop` overwrites admin edits (Iced Latte is 330 in the DB, 310 in the file).
+- AI update proposals use `temperature: 0` and an `action: update|none` field so questions and greetings don't produce edits.
+  `locate()` snaps near-miss `find` text to the exact line; apply re-checks it and returns 409 if the text changed.
 - Chat model is `qwen2.5:7b` (switched from `llama3.2` 3B, which failed at combining facts/arithmetic).
   Hardware: Core Ultra 7 155H, 32 GB RAM, RTX 2050 (4 GB). Model runs ~80% on GPU; first request after idle ~50s (load), then ~6–20s.
