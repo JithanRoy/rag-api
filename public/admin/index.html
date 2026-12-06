@@ -14,6 +14,7 @@
     <h1>🛠️ Shop Admin</h1>
     <nav class="tabs hidden" id="tabs">
       <button data-tab="ai" class="active">Update with AI</button>
+      <button data-tab="questions">Customer questions <span class="badge hidden" id="qBadge"></span></button>
       <button data-tab="docs">Documents</button>
     </nav>
     <a href="/" target="_blank">Customer chat ↗</a>
@@ -48,6 +49,23 @@
           <button>We stopped selling the beef burger</button>
           <button>On Friday we now open at 2 PM</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Customer questions the assistant couldn't answer -->
+    <section id="questionsView" class="hidden">
+      <div class="card">
+        <div class="row" style="margin-bottom:4px">
+          <h2 style="margin-right:auto">Customer questions</h2>
+          <div class="filter" id="qFilter">
+            <button data-status="open" class="active">Waiting</button>
+            <button data-status="answered">Answered</button>
+            <button data-status="dismissed">Dismissed</button>
+          </div>
+        </div>
+        <p class="muted">Questions the assistant couldn't answer from your documents. Your answer is saved as a new
+          document, so the assistant can answer it for everyone, and the customer who asked sees it in their chat.</p>
+        <div id="qList"></div>
       </div>
     </section>
 

@@ -52,6 +52,10 @@ export const openapi = {
     { name: "RAG" },
     { name: "Admin: AI updates", description: "Describe a change in plain words → review the proposal → apply it" },
     { name: "Admin: documents" },
+    {
+      name: "Admin: customer questions",
+      description: "Questions the assistant couldn't answer. Answering one adds it to the knowledge base.",
+    },
     { name: "System" },
   ],
   components: {
@@ -292,7 +296,9 @@ export const openapi = {
       post: {
         tags: ["RAG"],
         summary: "Ask a question about the stored documents",
-        description: "Finds the `k` most relevant chunks and has the chat model answer from them. `sources` shows which chunks were used.",
+        description:
+          "Finds the `k` most relevant chunks and has the chat model answer from them. `sources` shows which chunks were used. " +
+          "Send `history` for follow-up questions; the question is then rewritten into a standalone `searchQuery` before searching.",
         requestBody: {
           required: true,
           content: {
@@ -301,8 +307,23 @@ export const openapi = {
                 type: "object",
                 required: ["question"],
                 properties: {
-                  question: { type: "string", example: "How long does an espresso shot take?" },
+                  question: { type: "string", example: "and with oat milk?" },
                   k: { type: "integer", minimum: 1, maximum: 20, default: 5, description: "Number of chunks to retrieve" },
+                  history: {
+                    type: "array",
+                    description:
+                      "Earlier turns of this conversation, oldest first (the server keeps the last 6). " +
+                      "Lets follow-ups like \"and with oat milk?\" work. Only `user` and `assistant` roles are accepted.",
+                    items: {
+                      type: "object",
+                      required: ["role", "content"],
+                      properties: { role: { type: "string", enum: ["user", "assistant"] }, content: { type: "string" } },
+                    },
+                    example: [
+                      { role: "user", content: "How much is an iced latte?" },
+                      { role: "assistant", content: "An iced latte is 330 BDT." },
+                    ],
+                  },
                 },
               },
             },
@@ -316,8 +337,20 @@ export const openapi = {
                 schema: {
                   type: "object",
                   properties: {
-                    answer: { type: "string", example: "A standard espresso shot takes 25 to 30 seconds." },
+                    answer: { type: "string", example: "An iced latte with oat milk is 390 BDT." },
+                    searchQuery: {
+                      type: "string",
+                      description: "What was actually searched: the question rewritten to stand alone when history is given",
+                      example: "How much is an iced latte with oat milk?",
+                    },
                     sources: { type: "array", items: Source },
+                    pendingToken: {
+                      type: "string",
+                      format: "uuid",
+                      description:
+                        "Only when the documents had no answer: the question was passed to the owner. " +
+                        "Use it with `POST /ask/answers` to get the owner's reply later.",
+                    },
                   },
                 },
               },
@@ -333,9 +366,10 @@ export const openapi = {
         summary: "Ask a question and stream the answer word by word",
         description:
           "Same as `/ask`, but the response is **NDJSON** (one JSON object per line), sent while the model writes:\n\n" +
-          "1. `{\"type\":\"sources\",\"sources\":[...]}`: the retrieved chunks\n" +
+          "1. `{\"type\":\"sources\",\"searchQuery\":\"...\",\"sources\":[...]}`: what was searched and the retrieved chunks\n" +
           "2. `{\"type\":\"token\",\"text\":\"...\"}`: many of these, append them in order\n" +
-          "3. `{\"type\":\"done\",\"answer\":\"...\"}`: the full cleaned answer (or `{\"type\":\"error\",\"error\":\"...\"}`)\n\n" +
+          "3. `{\"type\":\"done\",\"answer\":\"...\"}`: the full cleaned answer (or `{\"type\":\"error\",\"error\":\"...\"}`). " +
+          "When the documents have no answer, no tokens are sent and `done` has a `pendingToken` (see `POST /ask/answers`).\n\n" +
           "Swagger UI shows the whole body only after it finishes; the chat page at `/` shows it live.",
         requestBody: {
           required: true,
@@ -345,8 +379,23 @@ export const openapi = {
                 type: "object",
                 required: ["question"],
                 properties: {
-                  question: { type: "string", example: "How much is an iced latte with oat milk?" },
+                  question: { type: "string", example: "and with oat milk?" },
                   k: { type: "integer", minimum: 1, maximum: 20, default: 5, description: "Number of chunks to retrieve" },
+                  history: {
+                    type: "array",
+                    description:
+                      "Earlier turns of this conversation, oldest first (the server keeps the last 6). " +
+                      "Lets follow-ups like \"and with oat milk?\" work. Only `user` and `assistant` roles are accepted.",
+                    items: {
+                      type: "object",
+                      required: ["role", "content"],
+                      properties: { role: { type: "string", enum: ["user", "assistant"] }, content: { type: "string" } },
+                    },
+                    example: [
+                      { role: "user", content: "How much is an iced latte?" },
+                      { role: "assistant", content: "An iced latte is 330 BDT." },
+                    ],
+                  },
                 },
               },
             },
@@ -358,13 +407,135 @@ export const openapi = {
             content: {
               "application/x-ndjson": {
                 example:
-                  '{"type":"sources","sources":[{"source":"data/shop/menu.md","title":"Menu","chunkIndex":0,"score":0.71}]}\n' +
+                  '{"type":"sources","searchQuery":"How much is an iced latte with oat milk?","sources":[{"source":"data/shop/menu.md","title":"Menu","chunkIndex":0,"score":0.71}]}\n' +
                   '{"type":"token","text":"An"}\n{"type":"token","text":" iced"}\n' +
                   '{"type":"done","answer":"An iced latte with oat milk is 390 BDT."}\n',
               },
             },
           },
           400: { description: "Missing question", content: { "application/json": { schema: Error } } },
+        },
+      },
+    },
+    "/ask/answers": {
+      post: {
+        tags: ["RAG"],
+        summary: "Get the owner's answers to questions the assistant passed on",
+        description:
+          "Send the `pendingToken`s you got from `/ask` or `/ask/stream`. Returns the ones the owner has answered; " +
+          "`closed` lists the ones the owner dismissed. Tokens still waiting are left out.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["tokens"],
+                properties: {
+                  tokens: { type: "array", maxItems: 50, items: { type: "string", format: "uuid" } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Answered and dismissed questions",
+            content: {
+              "application/json": {
+                example: {
+                  answers: [{ token: "2ba55a37-4609-4788-9442-c5c694f469b2", question: "Do you do catering for weddings?", answer: "Yes! ..." }],
+                  closed: [],
+                },
+              },
+            },
+          },
+          400: { description: "Invalid tokens", content: { "application/json": { schema: Error } } },
+        },
+      },
+    },
+    "/api/admin/questions": {
+      get: {
+        tags: ["Admin: customer questions"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 List customer questions the assistant couldn't answer",
+        parameters: [
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["open", "answered", "dismissed"], default: "open" },
+          },
+        ],
+        responses: {
+          200: {
+            description: "`openCount` = questions waiting; `questions` = up to 200, most asked first",
+            content: {
+              "application/json": {
+                example: {
+                  openCount: 1,
+                  questions: [
+                    {
+                      id: "1",
+                      question: "Do you do catering for weddings?",
+                      originalQuestion: "Do you do catering for weddings?",
+                      askCount: 2,
+                      status: "open",
+                      answer: null,
+                      documentId: null,
+                      createdAt: "2026-12-06T10:00:00Z",
+                      lastAskedAt: "2026-12-06T10:05:00Z",
+                      answeredAt: null,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          400: { description: "Bad status", content: { "application/json": { schema: Error } } },
+          401: Unauthorized,
+        },
+      },
+    },
+    "/api/admin/questions/{id}/answer": {
+      post: {
+        tags: ["Admin: customer questions"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Answer a question (adds it to the knowledge base)",
+        description:
+          "Saves the question + answer as a document with source `owner-answers/<id>`, so the assistant answers it " +
+          "for every customer from now on. The customer who asked gets it via `POST /ask/answers`.",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["answer"],
+                properties: { answer: { type: "string", example: "Yes, we cater weddings for 30 to 150 guests." } },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "Saved", content: { "application/json": { example: { id: "1", documentId: "16", chunkCount: 1 } } } },
+          400: { description: "Missing answer", content: { "application/json": { schema: Error } } },
+          401: Unauthorized,
+          404: { description: "Not found", content: { "application/json": { schema: Error } } },
+          409: { description: "Already answered or dismissed", content: { "application/json": { schema: Error } } },
+        },
+      },
+    },
+    "/api/admin/questions/{id}/dismiss": {
+      post: {
+        tags: ["Admin: customer questions"],
+        security: [{ adminKey: [] }],
+        summary: "🔒 Dismiss a question (spam or off-topic)",
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: {
+          204: { description: "Dismissed" },
+          401: Unauthorized,
+          404: { description: "No open question with this id", content: { "application/json": { schema: Error } } },
         },
       },
     },

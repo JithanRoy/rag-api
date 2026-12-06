@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { requireAdmin } from "../middleware/requireAdmin.js";
 import { listDocuments, getDocument, updateDocument, deleteDocument } from "../db/documents.js";
+import { answerQuestion, countOpenQuestions, dismissQuestion, listQuestions } from "../db/questions.js";
 import { proposeUpdate, applyUpdate } from "../admin/updates.js";
 
 export const adminRouter = Router();
@@ -67,5 +68,42 @@ adminRouter.delete("/api/admin/documents/:id", async (req, res) => {
   if (!isId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
   const deleted = await deleteDocument(req.params.id);
   if (!deleted) return res.status(404).json({ error: "Document not found" });
+  res.status(204).end();
+});
+
+// ----- Unanswered customer questions -----
+
+// ?status=open (default) | answered | dismissed. openCount is for the badge on the tab.
+adminRouter.get("/api/admin/questions", async (req, res) => {
+  const status = req.query.status ?? "open";
+  if (!["open", "answered", "dismissed"].includes(status)) {
+    return res.status(400).json({ error: "status must be open, answered or dismissed" });
+  }
+  const [questions, openCount] = await Promise.all([listQuestions(status), countOpenQuestions()]);
+  res.json({ openCount, questions });
+});
+
+// The owner's answer becomes a new document, so the assistant answers it for everyone from now on
+adminRouter.post("/api/admin/questions/:id/answer", async (req, res) => {
+  if (!isId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
+  const answer = req.body?.answer;
+  if (typeof answer !== "string" || !answer.trim()) {
+    return res.status(400).json({ error: "Body must include a non-empty 'answer' string" });
+  }
+  try {
+    const result = await answerQuestion(req.params.id, answer);
+    if (!result) return res.status(404).json({ error: "Question not found" });
+    res.json(result);
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+});
+
+adminRouter.post("/api/admin/questions/:id/dismiss", async (req, res) => {
+  if (!isId(req.params.id)) return res.status(400).json({ error: "Invalid id" });
+  if (!(await dismissQuestion(req.params.id))) {
+    return res.status(404).json({ error: "No open question with this id" });
+  }
   res.status(204).end();
 });

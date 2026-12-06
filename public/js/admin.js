@@ -51,6 +51,7 @@ function logout() {
   $("tabs").classList.add("hidden");
   $("logout").classList.add("hidden");
   $("aiView").classList.add("hidden");
+  $("questionsView").classList.add("hidden");
   $("docsView").classList.add("hidden");
   $("loginView").classList.remove("hidden");
 }
@@ -61,14 +62,17 @@ function showApp() {
   $("tabs").classList.remove("hidden");
   $("logout").classList.remove("hidden");
   showTab("ai");
+  refreshBadge();
 }
 
 // ---------- Tabs ----------
 function showTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $("aiView").classList.toggle("hidden", name !== "ai");
+  $("questionsView").classList.toggle("hidden", name !== "questions");
   $("docsView").classList.toggle("hidden", name !== "docs");
   if (name === "docs") loadDocs();
+  if (name === "questions") loadQuestions();
   if (name === "ai") $("aiInput").focus();
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
@@ -157,6 +161,104 @@ document.querySelectorAll(".examples button").forEach((b) =>
     if (!$("aiSend").disabled) propose(b.textContent);
   }),
 );
+
+// ---------- Customer questions ----------
+let qStatus = "open";
+
+// Number of waiting questions, shown on the tab
+function setBadge(n) {
+  $("qBadge").textContent = n;
+  $("qBadge").classList.toggle("hidden", !n);
+}
+async function refreshBadge() {
+  if (!adminKey) return;
+  try {
+    setBadge((await api("/api/admin/questions")).openCount);
+  } catch {}
+}
+setInterval(refreshBadge, 60_000); // new questions show up without reloading
+
+document.querySelectorAll("#qFilter button").forEach((b) =>
+  b.addEventListener("click", () => {
+    qStatus = b.dataset.status;
+    document.querySelectorAll("#qFilter button").forEach((x) => x.classList.toggle("active", x === b));
+    loadQuestions();
+  }),
+);
+
+async function loadQuestions() {
+  const list = $("qList");
+  list.replaceChildren(el("div", "muted", "Loading…"));
+  try {
+    const { openCount, questions } = await api(`/api/admin/questions?status=${qStatus}`);
+    setBadge(openCount);
+    list.replaceChildren();
+    if (!questions.length) {
+      const empty = { open: "No questions waiting. 🎉", answered: "Nothing answered yet.", dismissed: "Nothing dismissed." };
+      list.appendChild(el("div", "muted", empty[qStatus]));
+    }
+    for (const q of questions) list.appendChild(renderQuestion(q));
+  } catch (err) {
+    list.replaceChildren(el("div", "error", err.message));
+  }
+}
+
+function renderQuestion(q) {
+  const item = el("div", "question");
+  item.appendChild(el("div", "q", q.question));
+
+  const meta = [`Asked ${q.askCount}×`, `last ${new Date(q.lastAskedAt).toLocaleString()}`];
+  if (q.originalQuestion.toLowerCase() !== q.question.toLowerCase()) meta.push(`customer typed: "${q.originalQuestion}"`);
+  if (q.answeredAt) meta.push(`answered ${new Date(q.answeredAt).toLocaleString()}`);
+  item.appendChild(el("div", "muted", meta.join(" · ")));
+
+  if (q.status === "answered") {
+    item.appendChild(el("div", "a", q.answer));
+    if (!q.documentId) item.appendChild(el("div", "muted", "(Its document was deleted, so the assistant no longer uses this answer.)"));
+    return item;
+  }
+  if (q.status !== "open") return item;
+
+  const box = el("textarea");
+  box.rows = 3;
+  box.placeholder = "Write the answer the way you'd tell a customer…";
+  const dismiss = el("button", "btn", "Dismiss");
+  const save = el("button", "btn primary", "Save answer");
+  const actions = el("div", "row end");
+  actions.style.marginTop = "8px";
+  actions.append(dismiss, save);
+  const msg = el("div");
+  item.append(box, actions, msg);
+
+  save.addEventListener("click", async () => {
+    if (!box.value.trim()) return box.focus();
+    save.disabled = dismiss.disabled = true;
+    save.textContent = "Saving…";
+    try {
+      await api(`/api/admin/questions/${q.id}/answer`, { method: "POST", body: { answer: box.value } });
+      box.remove();
+      item.appendChild(el("div", "a", box.value.trim()));
+      actions.replaceWith(el("div", "status-applied", "✓ Saved. The assistant now knows this, and the customer will see it in their chat."));
+      refreshBadge();
+    } catch (err) {
+      save.disabled = dismiss.disabled = false;
+      save.textContent = "Save answer";
+      msg.replaceChildren(el("div", "error", err.message));
+    }
+  });
+
+  dismiss.addEventListener("click", async () => {
+    if (!confirm("Dismiss this question? The customer won't get an answer.")) return;
+    try {
+      await api(`/api/admin/questions/${q.id}/dismiss`, { method: "POST" });
+      item.remove();
+      refreshBadge();
+    } catch (err) {
+      msg.replaceChildren(el("div", "error", err.message));
+    }
+  });
+  return item;
+}
 
 // ---------- Documents ----------
 let editingId = null; // null = creating a new document

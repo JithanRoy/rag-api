@@ -41,6 +41,9 @@ docker compose exec db psql -U rag -d rag   # SQL shell
   `content` = full original text (added in 002, needed for admin editing)
 - `chunks(id, document_id → documents ON DELETE CASCADE, chunk_index, content, embedding VECTOR(768), created_at)`,
   `UNIQUE(document_id, chunk_index)`, HNSW index with `vector_cosine_ops`
+- `unanswered_questions(id, token UUID, question, original_question, ask_count, status open|answered|dismissed,
+  answer, document_id → documents, created_at, last_asked_at, answered_at)` (003): partial unique index on
+  `lower(question) WHERE status='open'` so repeats bump `ask_count`
 
 ## Build steps and status
 | Step | File | Function | Status |
@@ -52,6 +55,8 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 5 | `src/db/search.js` | `searchChunks(question, { k=5 })` → `[{ documentId, source, title, chunkIndex, content, score }]` | ✅ done |
 | 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`; answer is plain text, no [n] markers) | ✅ done |
 | 7 | `src/routes/ask.js`, `src/llm/chat.js` | `POST /ask/stream` → NDJSON events `sources`, `token`…, `done`/`error` (`chatStream()` async generator over Ollama `stream: true`) | ✅ done |
+| 8 | `src/routes/ask.js`, `public/js/chat.js` | Conversation memory: browser sends `history` (last 6 msgs); server rewrites follow-ups into a standalone `searchQuery` before searching | ✅ done |
+| 9 | `migrations/003_unanswered_questions.sql`, `src/db/questions.js` | Unanswered questions: model replies `NO_ANSWER` → question queued, customer gets `pendingToken`; owner answers → `owner-answers/<id>` document; `POST /ask/answers` returns it to the customer | ✅ done |
 | — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 4100) | ✅ done |
 | — | `src/routes/ingest.js` | 🔒 `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
 | — | `src/openapi.js` | Swagger UI at `http://localhost:4100/docs` (Authorize button for admin key) | ✅ done |
@@ -60,8 +65,8 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | — | `src/db/documents.js` | list / get / update (re-ingest) / delete documents | ✅ done |
 | — | `src/llm/chat.js` | Shared Ollama `/api/chat` helper (optional JSON-schema `format`) | ✅ done |
 | — | `src/admin/updates.js` | AI updates: `proposeUpdate(instruction)` → find/replace edits (saves nothing); `applyUpdate({ documentId, edits })` | ✅ done |
-| — | `src/routes/admin.js` | 🔒 `/api/admin/{check, propose, apply, documents[/:id]}` | ✅ done |
-| — | `public/admin/index.html` + `css/admin.css` + `js/admin.js` | Owner admin page at `/admin/`: "Update with AI" (propose → review diff → Apply) + document editor | ✅ done |
+| — | `src/routes/admin.js` | 🔒 `/api/admin/{check, propose, apply, documents[/:id], questions[/:id/answer\|dismiss]}` | ✅ done |
+| — | `public/admin/index.html` + `css/admin.css` + `js/admin.js` | Owner admin page at `/admin/`: "Update with AI" (propose → review diff → Apply), "Customer questions" (answer/dismiss, badge) + document editor | ✅ done |
 
 Frontend (`public/`): plain HTML + CSS + browser JS, no framework or build step. Keep markup, styles and scripts in
 separate files: `css/theme.css` holds the shared color tokens (light/dark) and base styles, and each page has its own
@@ -69,11 +74,19 @@ separate files: `css/theme.css` holds the shared color tokens (light/dark) and b
 Insert model or user text with `textContent`, never `innerHTML`.
 
 Roles: customers only ask (`/`, `POST /ask` is public). Only the owner changes data, via the admin key (🔒).
-Never let customer input write to the knowledge base (data poisoning).
+Never let customer input write to the knowledge base (data poisoning). Unanswered questions go to a separate queue;
+only the owner's answer becomes a document.
 
 When adding or changing an endpoint, update `src/openapi.js` too. The user tests through Swagger UI.
 
 ## Conventions and gotchas
+- **Conversation memory:** the server is stateless. `history` is untrusted: only `user`/`assistant` roles, last 6, 1500 chars each.
+  The follow-up rewriter prompt has few-shot examples; without them qwen merged new topics into the old one
+  ("cooking classes?" → "large cappuccino?"). Facts must come from context, not earlier answers.
+- **NO_ANSWER:** `/ask/stream` holds back the first tokens until it knows the reply isn't `NO_ANSWER`, so the marker never
+  reaches the customer. `isNoAnswer()` also catches "I don't know" / "the context does not specify…" (the model doesn't
+  always follow the rule); in that case the streamed text is replaced by the "passed to the team" reply in `done`.
+- Customers' pending tokens live in `localStorage` (`rag-pending-questions`); the chat page polls `/ask/answers` every 20 s.
 - **Streaming:** `/ask/stream` sends NDJSON over a POST (EventSource only does GET). Errors before the first byte are normal
   JSON 400/500; after headers are sent, failures become an `error` event. Client disconnect aborts the Ollama request.
   The browser hides `[1]` markers while streaming; the `done` event carries the server-cleaned answer.
