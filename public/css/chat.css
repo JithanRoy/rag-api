@@ -82,3 +82,11 @@ button.send {
   cursor: pointer;
 }
 button.send:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Blinking cursor at the end of an answer that is still being written */
+.bubble.streaming::after {
+  content: "▍";
+  margin-left: 1px;
+  animation: blink 1s steps(2, start) infinite;
+}
+@keyframes blink { to { visibility: hidden; } }

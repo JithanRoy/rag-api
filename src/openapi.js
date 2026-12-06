@@ -327,6 +327,47 @@ export const openapi = {
         },
       },
     },
+    "/ask/stream": {
+      post: {
+        tags: ["RAG"],
+        summary: "Ask a question and stream the answer word by word",
+        description:
+          "Same as `/ask`, but the response is **NDJSON** (one JSON object per line), sent while the model writes:\n\n" +
+          "1. `{\"type\":\"sources\",\"sources\":[...]}`: the retrieved chunks\n" +
+          "2. `{\"type\":\"token\",\"text\":\"...\"}`: many of these, append them in order\n" +
+          "3. `{\"type\":\"done\",\"answer\":\"...\"}`: the full cleaned answer (or `{\"type\":\"error\",\"error\":\"...\"}`)\n\n" +
+          "Swagger UI shows the whole body only after it finishes; the chat page at `/` shows it live.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["question"],
+                properties: {
+                  question: { type: "string", example: "How much is an iced latte with oat milk?" },
+                  k: { type: "integer", minimum: 1, maximum: 20, default: 5, description: "Number of chunks to retrieve" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: {
+            description: "Stream of NDJSON events",
+            content: {
+              "application/x-ndjson": {
+                example:
+                  '{"type":"sources","sources":[{"source":"data/shop/menu.md","title":"Menu","chunkIndex":0,"score":0.71}]}\n' +
+                  '{"type":"token","text":"An"}\n{"type":"token","text":" iced"}\n' +
+                  '{"type":"done","answer":"An iced latte with oat milk is 390 BDT."}\n',
+              },
+            },
+          },
+          400: { description: "Missing question", content: { "application/json": { schema: Error } } },
+        },
+      },
+    },
     "/health": {
       get: {
         tags: ["System"],

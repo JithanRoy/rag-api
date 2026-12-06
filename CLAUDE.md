@@ -51,10 +51,11 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 4 | `src/ingest/store.js` | `insertDocument({ source, title, text })` → `{ documentId, chunkCount }` | ✅ done |
 | 5 | `src/db/search.js` | `searchChunks(question, { k=5 })` → `[{ documentId, source, title, chunkIndex, content, score }]` | ✅ done |
 | 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`; answer is plain text, no [n] markers) | ✅ done |
+| 7 | `src/routes/ask.js`, `src/llm/chat.js` | `POST /ask/stream` → NDJSON events `sources`, `token`…, `done`/`error` (`chatStream()` async generator over Ollama `stream: true`) | ✅ done |
 | — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 4100) | ✅ done |
 | — | `src/routes/ingest.js` | 🔒 `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
 | — | `src/openapi.js` | Swagger UI at `http://localhost:4100/docs` (Authorize button for admin key) | ✅ done |
-| — | `public/index.html` + `css/chat.css` + `js/chat.js` | Customer chat page at `http://localhost:4100/` (calls `POST /ask`, served by `express.static`) | ✅ done |
+| — | `public/index.html` + `css/chat.css` + `js/chat.js` | Customer chat page at `http://localhost:4100/` (calls `POST /ask/stream` and renders tokens live, served by `express.static`) | ✅ done |
 | — | `src/middleware/requireAdmin.js` | Checks `x-admin-key` header against `ADMIN_KEY` (timing-safe) | ✅ done |
 | — | `src/db/documents.js` | list / get / update (re-ingest) / delete documents | ✅ done |
 | — | `src/llm/chat.js` | Shared Ollama `/api/chat` helper (optional JSON-schema `format`) | ✅ done |
@@ -73,6 +74,9 @@ Never let customer input write to the knowledge base (data poisoning).
 When adding or changing an endpoint, update `src/openapi.js` too. The user tests through Swagger UI.
 
 ## Conventions and gotchas
+- **Streaming:** `/ask/stream` sends NDJSON over a POST (EventSource only does GET). Errors before the first byte are normal
+  JSON 400/500; after headers are sent, failures become an `error` event. Client disconnect aborts the Ollama request.
+  The browser hides `[1]` markers while streaming; the `done` event carries the server-cleaned answer.
 - **nomic-embed-text prefixes:** use `search_document: ` on chunks when storing and `search_query: `
   on questions when searching. Retrieval is noticeably worse without them.
 - **Vectors to pg:** pass `JSON.stringify(vector)` (`'[0.1,...]'`); for many rows use
