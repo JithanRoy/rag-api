@@ -32,7 +32,7 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: "Internal server error" });
 });
 
-const port = Number(process.env.PORT) || 3000;
+const port = Number(process.env.PORT) || 4100;
 const server = app.listen(port, () => {
   console.log(`Chat:        http://localhost:${port}`);
   console.log(`Admin:       http://localhost:${port}/admin/`);

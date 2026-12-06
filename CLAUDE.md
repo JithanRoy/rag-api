@@ -51,10 +51,10 @@ docker compose exec db psql -U rag -d rag   # SQL shell
 | 4 | `src/ingest/store.js` | `insertDocument({ source, title, text })` → `{ documentId, chunkCount }` | ✅ done |
 | 5 | `src/db/search.js` | `searchChunks(question, { k=5 })` → `[{ documentId, source, title, chunkIndex, content, score }]` | ✅ done |
 | 6 | `src/routes/ask.js` | `POST /ask { question, k? }` → `{ answer, sources }` (Ollama `/api/chat`; answer is plain text, no [n] markers) | ✅ done |
-| — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 3000) | ✅ done |
+| — | `src/server.js` | Express entry point, `GET /health`, error handler, graceful shutdown (PORT 4100) | ✅ done |
 | — | `src/routes/ingest.js` | 🔒 `POST /ingest { source, title?, text }` → `{ documentId, chunkCount }` | ✅ done |
-| — | `src/openapi.js` | Swagger UI at `http://localhost:3000/docs` (Authorize button for admin key) | ✅ done |
-| — | `public/index.html` + `css/chat.css` + `js/chat.js` | Customer chat page at `http://localhost:3000/` (calls `POST /ask`, served by `express.static`) | ✅ done |
+| — | `src/openapi.js` | Swagger UI at `http://localhost:4100/docs` (Authorize button for admin key) | ✅ done |
+| — | `public/index.html` + `css/chat.css` + `js/chat.js` | Customer chat page at `http://localhost:4100/` (calls `POST /ask`, served by `express.static`) | ✅ done |
 | — | `src/middleware/requireAdmin.js` | Checks `x-admin-key` header against `ADMIN_KEY` (timing-safe) | ✅ done |
 | — | `src/db/documents.js` | list / get / update (re-ingest) / delete documents | ✅ done |
 | — | `src/llm/chat.js` | Shared Ollama `/api/chat` helper (optional JSON-schema `format`) | ✅ done |
